@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>生字表 23课闯关</title>
+    <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
+    <style>
+        :root { --primary: #4a90e2; --success: #28a745; --warning: #f39c12; --error: #e74c3c; --bg: #f0f2f5; --card-bg: #ffffff; }
+        body { font-family: 'Helvetica Neue', "PingFang SC", sans-serif; background: var(--bg); margin: 0; padding: 20px; color: #333; user-select: none; -webkit-tap-highlight-color: transparent; display: flex; flex-direction: column; align-items: center; min-height: 100vh; }
+        
+        /* ================= 首页：关卡选择 ================= */
+        .home-screen { width: 100%; max-width: 600px; display: flex; flex-direction: column; gap: 15px; }
+        .header { text-align: center; padding: 10px 0; }
+        .header h1 { margin: 0; font-size: 1.4rem; color: #444; }
+        .header p { margin: 5px 0 0; color: #888; font-size: 0.9rem; }
+
+        .level-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; padding-bottom: 40px; }
+        .level-card { background: var(--card-bg); padding: 15px; border-radius: 12px; box-shadow: 0 2px 5px rgba(0,0,0,0.05); cursor: pointer; position: relative; overflow: hidden; border-bottom: 3px solid #eee; transition: transform 0.1s; }
+        .level-card:active { transform: scale(0.96); }
+        .level-card.completed { border-bottom-color: var(--success); background: #f6fffa; }
+        .level-card.active { border-bottom-color: var(--primary); background: #fff; }
+
+        .level-num { font-weight: bold; font-size: 1.1rem; color: #555; margin-bottom: 5px; }
+        .level-preview { font-size: 0.8rem; color: #999; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .level-status { position: absolute; top: 10px; right: 10px; font-size: 1.2rem; opacity: 0.2; }
+        .level-card.completed .level-status { opacity: 1; color: var(--success); }
+
+        /* ================= 练习页 ================= */
+        .practice-screen { display: none; width: 100%; max-width: 600px; flex-direction: column; align-items: center; }
+        
+        .nav-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; }
+        .btn-back { background: #fff; border: 1px solid #ddd; padding: 6px 12px; border-radius: 20px; font-size: 0.9rem; color: #666; font-weight: bold; cursor: pointer; display: flex; align-items: center; }
+        .level-badge { font-size: 0.9rem; background: #eef2f7; padding: 6px 15px; border-radius: 20px; color: var(--primary); font-weight: bold; }
+
+        .card { background: white; padding: 25px 15px; border-radius: 16px; box-shadow: 0 8px 20px rgba(0,0,0,0.05); width: 100%; text-align: center; margin-bottom: 20px; box-sizing: border-box; }
+        
+        .pinyin-display { font-size: 2.4em; color: var(--primary); font-weight: bold; margin: 5px 0 25px; letter-spacing: 1px; font-family: "Courier New", monospace; }
+        
+        .word-slots { display: flex; justify-content: center; gap: 10px; margin-bottom: 25px; flex-wrap: wrap; }
+        .slot { width: 50px; height: 50px; border: 2px solid #eee; border-radius: 10px; display: flex; align-items: center; justify-content: center; font-size: 1.8em; background: #f9f9f9; color: #333; font-weight: bold; }
+        .slot.active { border-color: var(--primary); background: #eef7ff; box-shadow: 0 0 0 4px rgba(74, 144, 226, 0.1); }
+        .slot.done { border-color: var(--success); background: #e8f5e9; color: var(--success); }
+        
+        .writer-container { position: relative; width: 280px; height: 280px; margin: 0 auto 20px; } 
+        .writer-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border: 2px solid #ddd; border-radius: 12px; background: #fff; 
+            background-image: linear-gradient(0deg, transparent 49.5%, #eee 49.5%, #eee 50.5%, transparent 50.5%), linear-gradient(90deg, transparent 49.5%, #eee 49.5%, #eee 50.5%, transparent 50.5%);
+            background-size: 100% 100%; pointer-events: none; z-index: 1; transition: 0.3s;
+        }
+        .writer-bg.bg-error { border-color: var(--error); background-color: rgba(231, 76, 60, 0.05); }
+        .writer-bg.bg-success { border-color: var(--success); background-color: rgba(40, 167, 69, 0.05); }
+        #character-target-div { position: absolute; top: 0; left: 0; width: 100%; height: 100%; z-index: 2; }
+
+        .controls { display: flex; gap: 10px; width: 100%; }
+        .btn { flex: 1; padding: 12px; border: none; border-radius: 10px; font-size: 1rem; font-weight: bold; color: white; cursor: pointer; }
+        .btn-hint { background: var(--warning); }
+        .btn-next { background: var(--primary); display: none; }
+        .btn-next-force { background: var(--success); animation: pulse 1.5s infinite; }
+
+        .status-msg { height: 20px; color: #999; font-size: 0.9rem; margin-bottom: 10px; }
+        .status-msg.error { color: var(--error); animation: shake 0.4s; }
+
+        /* 错题本 */
+        .mistake-btn-float { position: fixed; bottom: 20px; right: 20px; background: white; padding: 10px 15px; border-radius: 30px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); font-size: 0.9rem; font-weight: bold; color: #555; cursor: pointer; z-index: 99; display: flex; align-items: center; gap: 5px; border: 1px solid #eee; }
+        .mistake-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.5); z-index: 100; align-items: center; justify-content: center; }
+        .mistake-content { background: white; width: 90%; max-width: 400px; max-height: 80%; border-radius: 16px; padding: 20px; overflow-y: auto; position: relative; }
+        .mistake-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+        .mistake-item { background: #f5f5f5; padding: 5px 12px; border-radius: 20px; font-size: 0.9em; }
+        .mistake-item b { color: var(--error); margin-right: 5px; }
+
+        @keyframes shake { 0%, 100% {transform: translateX(0);} 25% {transform: translateX(-5px);} 75% {transform: translateX(5px);} }
+        @keyframes pulse { 0% {transform: scale(1);} 50% {transform: scale(1.03);} 100% {transform: scale(1);} }
+    </style>
+</head>
+<body>
+
+    <div id="home-screen" class="home-screen">
+        <div class="header">
+            <h1>📝 23课生字闯关</h1>
+            <p>对应课本23行生字表 · 自动记录进度</p>
+        </div>
+        <div class="level-grid" id="level-grid"></div>
+    </div>
+
+    <div id="practice-screen" class="practice-screen">
+        <div class="nav-bar">
+            <button class="btn-back" onclick="goHome()">❮ 目录</button>
+            <div class="level-badge" id="current-level-badge">第 1 课</div>
+        </div>
+
+        <div class="card">
+            <div class="pinyin-display" id="pinyin-display"></div>
+            <div class="word-slots" id="word-slots"></div>
+            <div class="status-msg" id="status-msg">加载中...</div>
+
+            <div class="writer-container">
+                <div class="writer-bg" id="writer-bg"></div>
+                <div id="character-target-div"></div>
+            </div>
+
+            <div class="controls">
+                <button class="btn btn-hint" id="btn-hint" onclick="triggerMistake()">💡 提示 / 不会写</button>
+                <button class="btn btn-next" id="btn-next" onclick="nextWord()">下一词 ➡</button>
+            </div>
+            
+            <div style="margin-top:20px; font-size:0.8rem; color:#ccc; cursor:pointer;" onclick="resetLevel()">
+                ↻ 重练本课
+            </div>
+        </div>
+    </div>
+
+    <div class="mistake-btn-float" onclick="showMistakes()">
+        📕 错题本 <span id="mistake-count" style="background:var(--error); color:white; border-radius:10px; padding:0 6px; font-size:0.8em;">0</span>
+    </div>
+
+    <div id="mistake-modal" class="mistake-modal" onclick="closeMistakes(event)">
+        <div class="mistake-content">
+            <h3 style="margin-top:0;">我的错题</h3>
+            <div class="mistake-list" id="mistake-list-content">暂无错题</div>
+            <div style="margin-top:20px; text-align:right;">
+                <button onclick="clearMistakes()" style="color:#999; background:none; border:none;">清空</button>
+                <button onclick="document.getElementById('mistake-modal').style.display='none'" style="background:var(--primary); color:white; border:none; padding:5px 15px; border-radius:5px; margin-left:10px;">关闭</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ================= 核心数据：23课 (对应23行) =================
+        // 我已根据图片中的生字行，匹配了对应的常用词语
+        const lessonsData = [
+            { id: 1, chars: "两条宽那短叶肚皮孩知", words: [
+                {w:"肚皮", p:"dù pí"}, {w:"孩子", p:"hái zi"}, {w:"两条", p:"liǎng tiáo"}, {w:"宽大", p:"kuān dà"}, {w:"树叶", p:"shù yè"}, {w:"知识", p:"zhī shi"}
+            ]},
+            { id: 2, chars: "数连片冰海洋作给灾想", words: [
+                {w:"海洋", p:"hǎi yáng"}, {w:"冰冷", p:"bīng lěng"}, {w:"一片", p:"yí piàn"}, {w:"作业", p:"zuò yè"}, {w:"灾难", p:"zāi nàn"}, {w:"连长", p:"lián zhǎng"}
+            ]},
+            { id: 3, chars: "如已经别轻吹发户更识", words: [
+                {w:"如果", p:"rú guǒ"}, {w:"已经", p:"yǐ jīng"}, {w:"头发", p:"tóu fa"}, {w:"别人", p:"bié rén"}, {w:"窗户", p:"chuāng hu"}
+            ]},
+            { id: 4, chars: "停呢提就亮圆哥挂啊", words: [
+                {w:"明亮", p:"míng liàng"}, {w:"哥哥", p:"gē ge"}, {w:"圆圈", p:"yuán quān"}, {w:"这就是", p:"zhè jiù shì"}, {w:"提灯", p:"tí dēng"}
+            ]},
+            { id: 5, chars: "评奖彩纸报另点并能成", words: [
+                {w:"评奖", p:"píng jiǎng"}, {w:"报纸", p:"bào zhǐ"}, {w:"彩色", p:"cǎi sè"}, {w:"完成", p:"wán chéng"}, {w:"并且", p:"bìng qiě"}
+            ]},
+            { id: 6, chars: "宝总留喜曲许名香", words: [
+                {w:"宝贝", p:"bǎo bèi"}, {w:"喜欢", p:"xǐ huan"}, {w:"名字", p:"míng zi"}, {w:"总是", p:"zǒng shì"}, {w:"歌曲", p:"gē qǔ"}
+            ]},
+            { id: 7, chars: "依尽黄穷层布炉烟川直", words: [
+                {w:"黄色", p:"huáng sè"}, {w:"尽头", p:"jìn tóu"}, {w:"香炉", p:"xiāng lú"}, {w:"烟火", p:"yān huǒ"}, {w:"一直", p:"yì zhí"}
+            ]},
+            { id: 8, chars: "南部些仙顶巨真位闪狗", words: [
+                {w:"南部", p:"nán bù"}, {w:"巨石", p:"jù shí"}, {w:"山顶", p:"shān dǐng"}, {w:"仙人", p:"xiān rén"}, {w:"闪亮", p:"shǎn liàng"}
+            ]},
+            { id: 9, chars: "湾湖胜丽岛灯展现", words: [
+                {w:"台湾", p:"tái wān"}, {w:"湖水", p:"hú shuǐ"}, {w:"美丽", p:"měi lì"}, {w:"展现", p:"zhǎn xiàn"}, {w:"小岛", p:"xiǎo dǎo"}
+            ]},
+            { id: 10, chars: "产份种枝客收城市钉味", words: [
+                {w:"城市", p:"chéng shì"}, {w:"树枝", p:"shù zhī"}, {w:"客人", p:"kè rén"}, {w:"味道", p:"wèi dào"}, {w:"丰收", p:"fēng shōu"}
+            ]},
+            { id: 11, chars: "观沿答渴喝话抬信", words: [
+                {w:"坐井观天", p:"zuò jǐng guān tiān"}, {w:"回答", p:"huí dá"}, {w:"井沿", p:"jǐng yán"}, {w:"口渴", p:"kǒu kě"}, {w:"说话", p:"shuō huà"}, {w:"相信", p:"xiāng xìn"}
+            ]},
+            { id: 12, chars: "脚阵枯做却吵冻第将冷", words: [
+                {w:"山脚", p:"shān jiǎo"}, {w:"冰冷", p:"bīng lěng"}, {w:"一阵", p:"yí zhèn"}, {w:"将来", p:"jiāng lái"}, {w:"做事", p:"zuò shì"}
+            ]},
+            { id: 13, chars: "棵以爱言邻居治奇怪变", words: [
+                {w:"邻居", p:"lín jū"}, {w:"奇怪", p:"qí guài"}, {w:"可爱", p:"kě ài"}, {w:"自言自语", p:"zì yán zì yǔ"}, {w:"可以", p:"kě yǐ"}
+            ]},
+            { id: 14, chars: "楼代穿视利路", words: [
+                {w:"高楼", p:"gāo lóu"}, {w:"年代", p:"nián dài"}, {w:"道路", p:"dào lù"}, {w:"电视", p:"diàn shì"}, {w:"便利", p:"biàn lì"}
+            ]},
+            { id: 15, chars: "扁担志师军敌战士", words: [
+                {w:"扁担", p:"biǎn dan"}, {w:"战士", p:"zhàn shì"}, {w:"红军", p:"hóng jūn"}, {w:"敌人", p:"dí rén"}, {w:"同志", p:"tóng zhì"}
+            ]},
+            { id: 16, chars: "难忘泼民因理裤始", words: [
+                {w:"难忘", p:"nán wàng"}, {w:"人民", p:"rén mín"}, {w:"因为", p:"yīn wèi"}, {w:"开始", p:"kāi shǐ"}, {w:"道理", p:"dào lǐ"}
+            ]},
+            { id: 17, chars: "刘反村由被关铁亲消息", words: [
+                {w:"消息", p:"xiāo xi"}, {w:"农村", p:"nóng cūn"}, {w:"亲人", p:"qīn rén"}, {w:"反对", p:"fǎn duì"}, {w:"理由", p:"lǐ yóu"}
+            ]},
+            { id: 18, chars: "似野苍茫绝灭舟独钓寒", words: [
+                {w:"田野", p:"tián yě"}, {w:"苍茫", p:"cāng máng"}, {w:"寒冷", p:"hán lěng"}, {w:"独立", p:"dú lì"}, {w:"似乎", p:"sì hū"}
+            ]},
+            { id: 19, chars: "于论周屋猫切该久散步", words: [
+                {w:"于是", p:"yú shì"}, {w:"散步", p:"sàn bù"}, {w:"房屋", p:"fáng wū"}, {w:"无论", p:"wú lùn"}, {w:"不久", p:"bù jiǔ"}
+            ]},
+            { id: 20, chars: "伙伴歌闭旁忙候谁物汽", words: [
+                {w:"伙伴", p:"huǒ bàn"}, {w:"唱歌", p:"chàng gē"}, {w:"旁边", p:"páng biān"}, {w:"时候", p:"shí hou"}, {w:"水汽", p:"shuǐ qì"}
+            ]},
+            { id: 21, chars: "但认仔极送椅拉接", words: [
+                {w:"但是", p:"dàn shì"}, {w:"认真", p:"rèn zhēn"}, {w:"仔细", p:"zǐ xì"}, {w:"椅子", p:"yǐ zi"}, {w:"拉手", p:"lā shǒu"}
+            ]},
+            { id: 22, chars: "拿坏抓线俩受句哭", words: [
+                {w:"坏人", p:"huài rén"}, {w:"抓住", p:"zhuā zhù"}, {w:"难受", p:"nán shòu"}, {w:"哭声", p:"kū shēng"}, {w:"一句话", p:"yí jù huà"}
+            ]},
+            { id: 23, chars: "珠转爷胆爪神活张得", words: [
+                {w:"爷爷", p:"yé ye"}, {w:"胆子", p:"dǎn zi"}, {w:"神气活现", p:"shén qì huó xiàn"}, {w:"爪子", p:"zhuǎ zi"}, {w:"生活", p:"shēng huó"}
+            ]}
+        ];
+
+        let currentLevelIdx = 0;
+        let currentWordIdx = 0;
+        let currentCharIdx = 0;
+        let writer = null;
+        let isTeachingMode = false;
+        const MISTAKE_KEY = 'hanzi_mistakes_23_v1';
+
+        window.onload = () => {
+            initHome();
+            updateMistakeCount();
+        };
+
+        // ================= 首页逻辑 =================
+        function initHome() {
+            const grid = document.getElementById('level-grid');
+            grid.innerHTML = '';
+
+            lessonsData.forEach((lesson, index) => {
+                // 读取进度
+                const saved = localStorage.getItem(`hanzi_level_${index}`);
+                const progress = saved ? parseInt(saved) : 0;
+                const total = lesson.words.length;
+                const isDone = progress >= total;
+
+                const card = document.createElement('div');
+                card.className = `level-card ${isDone ? 'completed' : ''}`;
+                card.onclick = () => startLevel(index);
+
+                card.innerHTML = `
+                    <div class="level-num">第 ${lesson.id} 课</div>
+                    <div class="level-preview">${lesson.chars}</div>
+                    <div style="font-size:0.8rem; margin-top:5px; color:${isDone ? '#28a745' : '#888'}">
+                        ${isDone ? '已通关' : `进度: ${progress}/${total}`}
+                    </div>
+                    <div class="level-status">${isDone ? '★' : ''}</div>
+                `;
+                grid.appendChild(card);
+            });
+        }
+
+        function startLevel(index) {
+            currentLevelIdx = index;
+            const saved = localStorage.getItem(`hanzi_level_${index}`);
+            currentWordIdx = saved ? parseInt(saved) : 0;
+
+            // 如果已通关，询问
+            if (currentWordIdx >= lessonsData[index].words.length) {
+                if (confirm(`第 ${index + 1} 课已完成，要重新开始吗？`)) {
+                    currentWordIdx = 0;
+                    localStorage.setItem(`hanzi_level_${index}`, 0);
+                } else {
+                    return;
+                }
+            }
+
+            document.getElementById('home-screen').style.display = 'none';
+            document.getElementById('practice-screen').style.display = 'flex';
+            document.getElementById('current-level-badge').innerText = `第 ${lessonsData[index].id} 课`;
+            
+            loadWord();
+        }
+
+        function goHome() {
+            document.getElementById('practice-screen').style.display = 'none';
+            document.getElementById('home-screen').style.display = 'flex';
+            initHome(); // 刷新进度
+        }
+
+        function resetLevel() {
+            if(confirm("重置本课进度？")) {
+                currentWordIdx = 0;
+                localStorage.setItem(`hanzi_level_${currentLevelIdx}`, 0);
+                loadWord();
+            }
+        }
+
+        // ================= 练习逻辑 =================
+        function loadWord() {
+            const words = lessonsData[currentLevelIdx].words;
+            
+            if (currentWordIdx >= words.length) {
+                alert("🎉 本课通关！即将返回目录。");
+                goHome();
+                return;
+            }
+
+            localStorage.setItem(`hanzi_level_${currentLevelIdx}`, currentWordIdx);
+
+            const curData = words[currentWordIdx];
+            currentCharIdx = 0;
+
+            document.getElementById('pinyin-display').innerText = curData.p;
+            document.getElementById('btn-next').style.display = 'none';
+            document.getElementById('btn-hint').style.display = 'block';
+            document.getElementById('btn-hint').disabled = false;
+            setStatus("请书写汉字", "");
+
+            const slots = document.getElementById('word-slots');
+            slots.innerHTML = '';
+            for(let i=0; i<curData.w.length; i++) {
+                let s = document.createElement('div');
+                s.className = 'slot';
+                s.id = `slot-${i}`;
+                // 四字词语样式调整
+                if(curData.w.length >= 4) { s.style.width='40px'; s.style.height='40px'; s.style.fontSize='1.4em'; }
+                slots.appendChild(s);
+            }
+
+            startWriting(curData.w[0]);
+        }
+
+        function startWriting(char) {
+            document.querySelectorAll('.slot').forEach(s => s.classList.remove('active'));
+            const s = document.getElementById(`slot-${currentCharIdx}`);
+            if(s) s.classList.add('active');
+
+            const div = document.getElementById('character-target-div');
+            div.innerHTML = '';
+            document.getElementById('writer-bg').className = 'writer-bg';
+            
+            writer = null;
+            isTeachingMode = false;
+
+            writer = HanziWriter.create('character-target-div', char, {
+                width: 280, height: 280, padding: 20,
+                showOutline: false,
+                strokeAnimationSpeed: 1.5,
+                delayBetweenStrokes: 10,
+                drawingWidth: 25,
+                checkStrokeClash: true
+            });
+
+            startQuiz(char);
+        }
+
+        function startQuiz(char) {
+            if (!writer) return;
+            writer.quiz({
+                onMistake: () => handleMistake(char),
+                onCorrectStroke: () => setStatus("书写中...", ""),
+                onComplete: () => handleComplete(char)
+            });
+        }
+
+        function handleMistake(char) {
+            if (isTeachingMode) return;
+            isTeachingMode = true;
+            document.getElementById('btn-hint').disabled = true;
+
+            setStatus("写错了，请看笔顺", "error");
+            document.getElementById('writer-bg').classList.add('bg-error');
+            addToMistakes(char, lessonsData[currentLevelIdx].words[currentWordIdx].w);
+
+            writer.cancelQuiz();
+            writer.showOutline();
+            writer.animateCharacter({
+                onComplete: () => {
+                    setStatus("请跟随轮廓描红", "");
+                    document.getElementById('writer-bg').classList.remove('bg-error');
+                    isTeachingMode = false;
+                    document.getElementById('btn-hint').disabled = false;
+                    startQuiz(char);
+                }
+            });
+        }
+
+        function triggerMistake() {
+            if (isTeachingMode) return;
+            const char = lessonsData[currentLevelIdx].words[currentWordIdx].w[currentCharIdx];
+            handleMistake(char);
+        }
+
+        function handleComplete(char) {
+            setStatus("正确！", "");
+            document.getElementById('writer-bg').classList.add('bg-success');
+            
+            const slot = document.getElementById(`slot-${currentCharIdx}`);
+            if(slot) { slot.innerText = char; slot.classList.add('done'); slot.classList.remove('active'); }
+
+            isTeachingMode = true;
+            setTimeout(() => {
+                const wordStr = lessonsData[currentLevelIdx].words[currentWordIdx].w;
+                if(currentCharIdx < wordStr.length - 1) {
+                    currentCharIdx++;
+                    startWriting(wordStr[currentCharIdx]);
+                } else {
+                    finishWord();
+                }
+            }, 600);
+        }
+
+        function finishWord() {
+            setStatus("完成！", "");
+            document.getElementById('character-target-div').innerHTML = '<div style="display:flex;justify-content:center;align-items:center;height:100%;font-size:5rem;color:#28a745;">✔</div>';
+            document.getElementById('btn-hint').style.display = 'none';
+            const btn = document.getElementById('btn-next');
+            btn.style.display = 'inline-block';
+            btn.className = 'btn btn-next btn-next-force';
+        }
+
+        function nextWord() {
+            currentWordIdx++;
+            loadWord();
+        }
+
+        function setStatus(msg, type) {
+            const el = document.getElementById('status-msg');
+            el.innerText = msg;
+            el.className = `status-msg ${type||''}`;
+        }
+
+        // ================= 错题本逻辑 =================
+        function addToMistakes(char, fromWord) {
+            let list = JSON.parse(localStorage.getItem(MISTAKE_KEY)) || [];
+            if (!list.some(i => i.char === char && i.fromWord === fromWord)) {
+                list.unshift({ char, fromWord });
+                localStorage.setItem(MISTAKE_KEY, JSON.stringify(list));
+                updateMistakeCount();
+            }
+        }
+
+        function updateMistakeCount() {
+            const list = JSON.parse(localStorage.getItem(MISTAKE_KEY)) || [];
+            document.getElementById('mistake-count').innerText = list.length;
+        }
+
+        function showMistakes() {
+            const modal = document.getElementById('mistake-modal');
+            const content = document.getElementById('mistake-list-content');
+            const list = JSON.parse(localStorage.getItem(MISTAKE_KEY)) || [];
+            
+            modal.style.display = 'flex';
+            content.innerHTML = list.length ? '' : '暂无错题，继续加油！';
+            
+            list.forEach(item => {
+                const el = document.createElement('div');
+                el.className = 'mistake-item';
+                el.innerHTML = `<b>${item.char}</b> ${item.fromWord}`;
+                content.appendChild(el);
+            });
+        }
+
+        function closeMistakes(e) {
+            if(e.target.id === 'mistake-modal') {
+                document.getElementById('mistake-modal').style.display = 'none';
+            }
+        }
+
+        function clearMistakes() {
+            if(confirm("清空错题本？")) {
+                localStorage.removeItem(MISTAKE_KEY);
+                showMistakes();
+                updateMistakeCount();
+            }
+        }
+    </script>
+</body>
+</html>
